@@ -1,0 +1,28 @@
+# 依赖
+node_modules/
+*/node_modules/
+
+# 构建产物
+dist/
+*/dist/
+
+# 环境变量
+.env
+.env.local
+
+# 日志
+*.log
+
+# 数据库文件（本地数据不提交）
+server/data/*.db
+
+# 音频缓存
+server/data/audio-cache/
+
+# 编辑器
+.vscode/
+.idea/
+
+# 系统文件
+.DS_Store
+Thumbs.db

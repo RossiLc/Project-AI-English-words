@@ -1,0 +1,12 @@
+{
+  "name": "english-words",
+  "version": "1.0.0",
+  "description": "个人英语学习网站",
+  "scripts": {
+    "dev": "concurrently -k -n \"前端,后端\" -c \"cyan,green\" \"cd client && npm run dev\" \"cd server && npm start\"",
+    "start": "concurrently -k -n \"前端,后端\" -c \"cyan,green\" \"cd client && npm run dev\" \"cd server && npm start\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
