@@ -34,11 +34,25 @@ async function initTables() {
     )
   `)
 
+  // 创建例句缓存表
+  db.run(`
+    CREATE TABLE IF NOT EXISTS example_sentences (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      word            TEXT    NOT NULL,
+      source          TEXT    NOT NULL,
+      text            TEXT    NOT NULL,
+      translation     TEXT    DEFAULT '',
+      created_at      TEXT    DEFAULT (datetime('now')),
+      UNIQUE(word, source, text)
+    )
+  `)
+
   // 创建索引加速查询
   db.run('CREATE INDEX IF NOT EXISTS idx_words_category ON words(category)')
   db.run('CREATE INDEX IF NOT EXISTS idx_words_status ON words(status)')
   db.run('CREATE INDEX IF NOT EXISTS idx_words_next_review ON words(next_review_at)')
   db.run('CREATE INDEX IF NOT EXISTS idx_practice_logs_word ON practice_logs(word_id)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_example_sentences_word ON example_sentences(word)')
 
   saveDb(db)
   console.log('[数据库] 表结构初始化完成')

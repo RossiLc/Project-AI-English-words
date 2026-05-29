@@ -10,7 +10,8 @@
     <PracticeHeader
       :timer="formattedTime"
       :score="store.score"
-      :current="store.totalCount"
+      :current="store.currentCount"
+      :total="store.totalCount"
       :correct="store.correctCount"
       @go-back="goBack"
     />
@@ -21,10 +22,11 @@
       <div v-if="store.state === 'idle' && !store.currentWord" class="text-center">
         <p class="text-xl text-gray-400 mb-6">准备开始练习</p>
         <button
-          @click="startPractice"
-          class="px-8 py-3 bg-practice-accent rounded-lg text-lg font-medium hover:opacity-90 transition-opacity"
+          @click="showWordSelector = true"
+          :disabled="store.isLoadingNext"
+          class="px-8 py-3 bg-practice-accent rounded-lg text-lg font-medium hover:opacity-90 transition-opacity disabled:opacity-60 disabled:cursor-wait"
         >
-          开始练习
+          {{ store.isLoadingNext ? '正在加载...' : '开始练习' }}
         </button>
         <p class="text-sm text-gray-500 mt-4">
           <button @click="goBack" class="text-practice-accent hover:underline">返回单词本</button>
@@ -59,6 +61,7 @@
         <!-- 答对反馈 -->
         <div v-if="store.isCorrectState" class="mt-8 text-center animate-fade-in">
           <p class="text-practice-correct text-2xl font-bold">✓ 正确!</p>
+          <p v-if="store.isLoadingNext" class="text-gray-400 mt-2">正在加载下一题...</p>
         </div>
 
         <!-- 答错提示（不揭示答案，只提示错误） -->
@@ -78,6 +81,12 @@
       @submit="handleSubmit"
       @go-back="goBack"
     />
+
+    <PracticeWordSelector
+      v-if="showWordSelector"
+      @confirm="startPractice"
+      @close="showWordSelector = false"
+    />
   </div>
 </template>
 
@@ -89,10 +98,12 @@ import { updateWordStatus, getAudioUrl } from '../api/index.js'
 import PracticeHeader from '../components/PracticeHeader.vue'
 import ClozeSentence from '../components/ClozeSentence.vue'
 import PracticeFooter from '../components/PracticeFooter.vue'
+import PracticeWordSelector from '../components/PracticeWordSelector.vue'
 
 const router = useRouter()
 const store = usePracticeStore()
 const container = ref(null)
+const showWordSelector = ref(false)
 
 // 格式化计时器显示 MM:SS
 const formattedTime = computed(() => {
@@ -124,24 +135,27 @@ function focusPracticeContainer() {
 }
 
 // 开始练习
-async function startPractice() {
-  await store.loadNext('cloze')
+async function startPractice(ids) {
+  if (store.isLoadingNext) return
+  showWordSelector.value = false
+  await store.loadNext('cloze', { ids })
   focusPracticeContainer()
 }
 
 // 提交答案
 async function handleSubmit() {
+  if (store.isLoadingNext) return
   if (store.isPlaying) {
     await store.submit('cloze')
     // 答对后1.5秒自动下一题
     if (store.isCorrect) {
-      setTimeout(async () => {
-        await store.loadNext('cloze')
+      setTimeout(() => {
+        store.moveToNextItem()
         focusPracticeContainer()
       }, 1500)
     }
   } else if (store.isCorrectState) {
-    await store.loadNext('cloze')
+    store.moveToNextItem()
     focusPracticeContainer()
   }
 }
@@ -153,13 +167,14 @@ function handleReveal() {
 
 // 下一个/跳过
 async function handleNext() {
+  if (store.isLoadingNext) return
   await store.skip('cloze')
   focusPracticeContainer()
 }
 
 // 标记掌握
 async function markMastered() {
-  if (!store.currentWord) return
+  if (!store.currentWord || store.isLoadingNext) return
   try {
     await updateWordStatus(store.currentWord.id, 'mastered')
     await store.skip('cloze')
@@ -196,7 +211,7 @@ function onKeydown(e) {
   }
 
   // 只有 playing 状态才处理输入
-  if (!store.isPlaying) return
+  if (!store.isPlaying || store.isLoadingNext) return
 
   // Enter 提交
   if (e.key === 'Enter') {

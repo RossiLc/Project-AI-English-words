@@ -30,6 +30,14 @@ export function updateWordStatus(id, status) {
 
 // ==================== 练习相关 API ====================
 
+/** 开始一轮练习 */
+export function getPracticeSession(mode = 'cloze', options = {}) {
+  const params = { mode }
+  if (options.category) params.category = options.category
+  if (options.ids?.length) params.ids = options.ids.join(',')
+  return api.get('/practice/session', { params })
+}
+
 /** 获取下一道练习题 */
 export function getNextPractice(mode = 'cloze', category) {
   const params = { mode }

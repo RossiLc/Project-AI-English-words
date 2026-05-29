@@ -7,8 +7,8 @@
         :class="{ 'ring-1 ring-practice-accent/40 rounded-md px-1 pt-0.5 pb-1': isPlaying && activeWordIndex === index }"
         @click="$emit('select-word', index)"
       >
-        <!-- 字母格子 + 尾部标点（同行） -->
-        <div class="flex items-center mb-1">
+        <div class="relative mb-1">
+          <!-- 字母格子 -->
           <div class="flex gap-px">
             <LetterBlank
               v-for="(char, ci) in part.answer"
@@ -27,16 +27,19 @@
           <!-- 单词填满时在末尾显示光标 -->
           <div
             v-if="isPlaying && activeWordIndex === index && (wordInputs[index] || '').length >= part.answer.length"
-            class="w-0.5 h-5 bg-practice-accent animate-blink ml-px"
+            class="absolute right-0 top-1.5 w-0.5 h-5 bg-practice-accent animate-blink"
           ></div>
-          <span v-if="part.suffix" class="text-xl text-gray-500 ml-0.5 h-8 flex items-center">{{ part.suffix }}</span>
+          <!-- 下划线：当前活动词紫色，目标词浅紫色，其他灰色 -->
+          <div
+            class="h-0.5 rounded-full transition-colors duration-200"
+            :class="underlineClass(index, part)"
+            :style="{ width: (part.answer.length * 1.25) + 'rem' }"
+          ></div>
+          <span
+            v-if="part.suffix"
+            class="absolute -right-2 -bottom-3 text-sm leading-none text-gray-500 pointer-events-none"
+          >{{ part.suffix }}</span>
         </div>
-        <!-- 下划线：当前活动词紫色，目标词浅紫色，其他灰色 -->
-        <div
-          class="h-0.5 rounded-full transition-colors duration-200"
-          :class="underlineClass(index, part)"
-          :style="{ width: (part.answer.length * 1.25) + 'rem' }"
-        ></div>
       </div>
     </template>
   </div>

@@ -60,6 +60,21 @@
       </button>
     </div>
 
+    <!-- 掌握状态筛选标签 -->
+    <div class="flex flex-wrap gap-2 mb-4">
+      <button
+        v-for="option in statusOptions"
+        :key="option.value"
+        @click="selectedStatus = option.value"
+        class="px-3 py-1 rounded-full text-xs font-medium transition-colors"
+        :class="selectedStatus === option.value
+          ? 'bg-practice-accent text-white'
+          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
+      >
+        {{ option.label }} ({{ getStatusCount(option.value) }})
+      </button>
+    </div>
+
     <!-- 单词列表 -->
     <div v-if="filteredWords.length > 0">
       <div
@@ -90,14 +105,30 @@ const importResult = ref(null)
 const words = ref([])
 const categories = ref([])
 const selectedCategory = ref('全部')
+const selectedStatus = ref('全部')
+const statusOptions = [
+  { value: '全部', label: '全部状态' },
+  { value: 'mastered', label: '已掌握' },
+  { value: 'unmastered', label: '未掌握' },
+]
 
 // 总单词数
 const totalWords = computed(() => words.value.length)
 
-// 按分类筛选后的单词列表
-const filteredWords = computed(() => {
+const categoryFilteredWords = computed(() => {
   if (selectedCategory.value === '全部') return words.value
   return words.value.filter(w => w.category === selectedCategory.value)
+})
+
+function getStatusCount(status) {
+  if (status === '全部') return categoryFilteredWords.value.length
+  return categoryFilteredWords.value.filter(w => w.status === status).length
+}
+
+// 按分类和掌握状态筛选后的单词列表
+const filteredWords = computed(() => {
+  if (selectedStatus.value === '全部') return categoryFilteredWords.value
+  return categoryFilteredWords.value.filter(w => w.status === selectedStatus.value)
 })
 
 // 加载单词数据

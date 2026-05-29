@@ -5,11 +5,18 @@
 
     <!-- 还未开始 -->
     <div v-if="!currentWord" class="text-center py-16">
+      <template v-if="isSessionFinished">
+        <p class="text-xl font-bold text-gray-800 mb-2">本轮听写完成</p>
+        <p class="text-sm text-gray-500 mb-6">
+          共练习 {{ totalCount }} 个，正确 {{ correctCount }} 个，正确率 {{ totalCount > 0 ? Math.round(correctCount / totalCount * 100) : 0 }}%
+        </p>
+      </template>
       <button
-        @click="loadNext"
-        class="px-8 py-3 bg-practice-accent text-white rounded-lg text-lg font-medium hover:opacity-90 transition-opacity"
+        @click="showWordSelector = true"
+        :disabled="isLoading"
+        class="px-8 py-3 bg-practice-accent text-white rounded-lg text-lg font-medium hover:opacity-90 transition-opacity disabled:opacity-60 disabled:cursor-wait"
       >
-        开始听写
+        {{ isLoading ? '正在加载...' : (isSessionFinished ? '重新选择单词' : '开始听写') }}
       </button>
     </div>
 
@@ -75,7 +82,21 @@
             </div>
             <p class="text-gray-500 text-sm">正确答案: <span class="text-gray-800 font-mono">{{ currentWord.word }}</span></p>
           </template>
-          <p class="text-gray-500 text-sm mt-2">{{ currentWord.meaning }}</p>
+        </div>
+
+        <div class="mt-4 rounded-lg bg-gray-50 border border-gray-100 p-4">
+          <p class="text-gray-500 text-sm text-center mb-3">释义：{{ currentWord.meaning }}</p>
+          <div v-if="displayExamples.length > 0" class="space-y-3 text-left">
+            <p class="text-xs font-medium text-gray-400 text-center">例句</p>
+            <div
+              v-for="(example, index) in displayExamples"
+              :key="`${example.text}-${index}`"
+              class="text-sm"
+            >
+              <p class="text-gray-700 leading-relaxed">{{ index + 1 }}. {{ example.text }}</p>
+              <p v-if="example.translation" class="text-gray-400 text-xs mt-1 pl-4">{{ example.translation }}</p>
+            </div>
+          </div>
         </div>
 
         <!-- 操作按钮 -->
@@ -85,7 +106,7 @@
             @click="loadNext"
             class="px-6 py-2 bg-practice-accent text-white rounded-lg hover:opacity-90 transition-opacity"
           >
-            下一题 (Enter)
+            {{ hasNextItem ? '下一题 (Enter)' : '完成 (Enter)' }}
           </button>
           <button
             v-else
@@ -104,14 +125,22 @@
         <span>正确率: {{ totalCount > 0 ? Math.round(correctCount / totalCount * 100) : 0 }}%</span>
       </div>
     </div>
+
+    <PracticeWordSelector
+      v-if="showWordSelector"
+      @confirm="startPractice"
+      @close="showWordSelector = false"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, nextTick, onUnmounted } from 'vue'
-import { getNextPractice, submitAnswer as apiSubmitAnswer, getAudioUrl } from '../api/index.js'
+import { getPracticeSession, submitAnswer as apiSubmitAnswer, getAudioUrl } from '../api/index.js'
+import PracticeWordSelector from '../components/PracticeWordSelector.vue'
 
 const currentWord = ref(null)
+const currentExamples = ref([])
 const userInput = ref('')
 const isFeedback = ref(false)
 const isCorrect = ref(false)
@@ -120,6 +149,11 @@ const correctCount = ref(0)
 const playbackRate = ref(1.0)
 const isPlaying = ref(false)
 const inputRef = ref(null)
+const showWordSelector = ref(false)
+const sessionItems = ref([])
+const currentIndex = ref(0)
+const isLoading = ref(false)
+const isSessionFinished = ref(false)
 
 const speeds = [0.75, 1.0, 1.25]
 
@@ -127,6 +161,11 @@ const speeds = [0.75, 1.0, 1.25]
 const correctChars = computed(() => (currentWord.value?.word || '').split(''))
 // 用户输入拆分为字符数组
 const inputChars = computed(() => userInput.value.split(''))
+const hasNextItem = computed(() => currentIndex.value < sessionItems.value.length)
+const displayExamples = computed(() => currentExamples.value.map(example => ({
+  ...example,
+  text: isFeedback.value ? example.text : maskTargetWord(example.text, currentWord.value?.word)
+})))
 
 // 输入框样式
 const feedbackClass = computed(() => {
@@ -151,23 +190,54 @@ function playAudio() {
   currentAudio.onended = () => { isPlaying.value = false }
 }
 
+async function startPractice(ids) {
+  if (isLoading.value) return
+  isLoading.value = true
+  showWordSelector.value = false
+  try {
+    const { data } = await getPracticeSession('dictation', { ids })
+    sessionItems.value = data.items || []
+    currentIndex.value = 0
+    totalCount.value = 0
+    correctCount.value = 0
+    isSessionFinished.value = false
+    await loadNext()
+  } catch (err) {
+    console.error('加载听写练习失败:', err)
+  } finally {
+    isLoading.value = false
+  }
+}
+
 // 加载下一题
 async function loadNext() {
-  try {
-    const { data } = await getNextPractice('dictation')
-    if (!data.word) return
-    currentWord.value = data.word
+  const item = sessionItems.value[currentIndex.value]
+  if (!item) {
+    currentWord.value = null
+    currentExamples.value = []
     userInput.value = ''
     isFeedback.value = false
     isCorrect.value = false
-    totalCount.value++
-    await nextTick()
-    inputRef.value?.focus()
-    // 自动播放发音
-    setTimeout(playAudio, 300)
-  } catch (err) {
-    console.error('加载题目失败:', err)
+    isSessionFinished.value = sessionItems.value.length > 0
+    return
   }
+
+  currentIndex.value++
+  currentWord.value = item.word
+  currentExamples.value = item.examples || []
+  userInput.value = ''
+  isFeedback.value = false
+  isCorrect.value = false
+  totalCount.value++
+  await nextTick()
+  inputRef.value?.focus()
+  setTimeout(playAudio, 300)
+}
+
+function maskTargetWord(text, word) {
+  if (!text || !word) return text
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return text.replace(new RegExp(`(^|[^a-zA-Z])(${escaped})(s|es|ed|ing)?(?=[^a-zA-Z]|$)`, 'gi'), '$1____')
 }
 
 // 提交答案

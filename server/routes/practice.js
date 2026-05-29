@@ -1,12 +1,67 @@
 const express = require('express')
 const router = express.Router()
 const { getDb, saveDb } = require('../db/database')
-const { generateSentence } = require('../services/sentence')
-const { getNextWord, updateMastery } = require('../services/srs')
+const { generateSentence, generateExampleSentences } = require('../services/sentence')
+const { getNextWord, getPracticeWordCount, getPracticeWords, getWordsByIds, updateMastery } = require('../services/srs')
 
 function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
 }
+
+function toPracticeWord(word) {
+  return {
+    id: word.id,
+    word: word.word,
+    phonetic: word.phonetic,
+    meaning: word.meaning,
+    category: word.category,
+  }
+}
+
+function parseSelectedIds(ids) {
+  if (!ids) return []
+  const uniqueIds = []
+  const seen = new Set()
+
+  for (const rawId of String(ids).split(',')) {
+    const id = Number(rawId)
+    if (!Number.isInteger(id) || id <= 0 || seen.has(id)) continue
+    uniqueIds.push(id)
+    seen.add(id)
+    if (uniqueIds.length >= 20) break
+  }
+
+  return uniqueIds
+}
+
+/**
+ * GET /api/practice/session
+ * 开始一轮练习：一次性确定本轮全部题目
+ */
+router.get('/practice/session', asyncHandler(async (req, res) => {
+  const { mode = 'cloze', category, ids } = req.query
+  const db = await getDb()
+  const selectedIds = parseSelectedIds(ids)
+  const words = selectedIds.length > 0
+    ? getWordsByIds(db, selectedIds)
+    : getPracticeWords(db, category, 20)
+
+  if (words.length === 0) {
+    return res.json({ items: [], total: 0, message: '暂无可练习的单词，请先导入单词' })
+  }
+
+  const items = await Promise.all(words.map(async word => ({
+    word: toPracticeWord(word),
+    sentence: mode === 'cloze'
+      ? await generateSentence(word.word, word.meaning, word.category, db)
+      : null,
+    examples: mode === 'dictation'
+      ? await generateExampleSentences(word.word, word.meaning, word.category, db, 3)
+      : []
+  })))
+
+  res.json({ items, total: items.length })
+}))
 
 /**
  * GET /api/practice/next
@@ -16,26 +71,22 @@ router.get('/practice/next', asyncHandler(async (req, res) => {
   const { mode = 'cloze', category } = req.query
   const db = await getDb()
 
+  const total = getPracticeWordCount(db, category)
   const word = getNextWord(db, category)
   if (!word) {
-    return res.json({ word: null, message: '暂无可练习的单词，请先导入单词' })
+    return res.json({ word: null, total, message: '暂无可练习的单词，请先导入单词' })
   }
 
   // 生成填空句子（传入 word 和 meaning 用于生成中文翻译）
   let sentence = null
   if (mode === 'cloze') {
-    sentence = generateSentence(word.word, word.meaning)
+    sentence = await generateSentence(word.word, word.meaning, word.category, db)
   }
 
   res.json({
-    word: {
-      id: word.id,
-      word: word.word,
-      phonetic: word.phonetic,
-      meaning: word.meaning,
-      category: word.category,
-    },
-    sentence
+    word: toPracticeWord(word),
+    sentence,
+    total
   })
 }))
 

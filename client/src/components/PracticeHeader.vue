@@ -10,7 +10,8 @@
     <!-- 中间: 标题和进度 -->
     <div class="text-center">
       <span class="text-sm text-gray-300">填空练习</span>
-      <span class="text-sm text-gray-500 ml-2">({{ correct }}/{{ current }})</span>
+      <span class="text-sm text-gray-500 ml-2">({{ current }}/{{ total }})</span>
+      <span class="text-sm text-gray-600 ml-2">正确 {{ correct }}</span>
     </div>
 
     <!-- 右侧: 功能按钮 -->
@@ -31,6 +32,7 @@ defineProps({
   timer: { type: String, default: '00:00' },
   score: { type: Number, default: 0 },
   current: { type: Number, default: 0 },
+  total: { type: Number, default: 0 },
   correct: { type: Number, default: 0 },
 })
 

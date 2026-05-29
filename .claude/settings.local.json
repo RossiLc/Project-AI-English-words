@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(node -e \"require\\('./server/services/srs'\\); require\\('./server/routes/practice'\\); console.log\\('server ok'\\)\")",
+      "PowerShell(npm *)"
+    ]
+  }
+}

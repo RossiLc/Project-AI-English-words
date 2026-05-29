@@ -13,10 +13,64 @@
  * @param {string} category - 可选，按分类筛选
  * @returns {object|null} - 单词对象或 null
  */
-function getNextWord(db, category) {
-  const categoryFilter = category && category !== '全部'
+function getCategoryFilter(category) {
+  return category && category !== '全部'
     ? ` AND category = '${category.replace(/'/g, "''")}'`
     : ''
+}
+
+function getPracticeWordCount(db, category) {
+  const categoryFilter = getCategoryFilter(category)
+  const result = db.exec(`SELECT COUNT(*) FROM words WHERE 1 = 1${categoryFilter}`)
+  return result[0]?.values?.[0]?.[0] || 0
+}
+
+function mapRow(columns, row) {
+  const item = {}
+  columns.forEach((col, i) => { item[col] = row[i] })
+  return item
+}
+
+function getPracticeWords(db, category, limit = 20) {
+  const categoryFilter = getCategoryFilter(category)
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 20, 20))
+  const result = db.exec(`
+    SELECT * FROM words
+    WHERE 1 = 1${categoryFilter}
+    ORDER BY
+      CASE
+        WHEN status = 'difficult' THEN 0
+        WHEN next_review_at <= datetime('now') AND status != 'difficult' THEN 1
+        WHEN status = 'unmastered' THEN 2
+        ELSE 3
+      END,
+      mastery ASC,
+      RANDOM()
+    LIMIT ${safeLimit}
+  `)
+
+  if (!result[0]?.values?.length) return []
+  return result[0].values.map(row => mapRow(result[0].columns, row))
+}
+
+function getWordsByIds(db, ids) {
+  if (!ids.length) return []
+  const placeholders = ids.map(() => '?').join(',')
+  const result = db.exec(`SELECT * FROM words WHERE id IN (${placeholders})`, ids)
+  if (!result[0]?.values?.length) return []
+
+  const wordMap = new Map(
+    result[0].values.map(row => {
+      const word = mapRow(result[0].columns, row)
+      return [Number(word.id), word]
+    })
+  )
+
+  return ids.map(id => wordMap.get(id)).filter(Boolean)
+}
+
+function getNextWord(db, category) {
+  const categoryFilter = getCategoryFilter(category)
 
   // 按优先级分层查询: difficult > 到期复习 > unmastered > mastered
   const queries = [
@@ -33,11 +87,7 @@ function getNextWord(db, category) {
   for (const sql of queries) {
     const result = db.exec(sql)
     if (result[0] && result[0].values.length > 0) {
-      const columns = result[0].columns
-      const row = result[0].values[0]
-      const word = {}
-      columns.forEach((col, i) => { word[col] = row[i] })
-      return word
+      return mapRow(result[0].columns, result[0].values[0])
     }
   }
 
@@ -115,4 +165,4 @@ function getNowPlusHours(hours) {
   return getNowPlusMinutes(hours * 60)
 }
 
-module.exports = { getNextWord, updateMastery }
+module.exports = { getNextWord, getPracticeWordCount, getPracticeWords, getWordsByIds, updateMastery }

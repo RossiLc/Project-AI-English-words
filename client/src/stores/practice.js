@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { getNextPractice, submitAnswer } from '../api/index.js'
+import { getPracticeSession, submitAnswer } from '../api/index.js'
 
 /**
  * 练习会话状态管理（整句填空版）
@@ -17,6 +17,8 @@ export const usePracticeStore = defineStore('practice', () => {
   const state = ref('idle') // idle | playing | correct
 
   // 当前题目数据
+  const sessionItems = ref([])
+  const currentItemIndex = ref(-1)
   const currentWord = ref(null)
   const sentence = ref(null) // { text, parts, chinese, chineseParts, targetWord, answerText }
 
@@ -32,8 +34,10 @@ export const usePracticeStore = defineStore('practice', () => {
 
   // 答题反馈
   const isCorrect = ref(false)
+  const isLoadingNext = ref(false)
 
   // 练习统计
+  const currentCount = ref(0)
   const totalCount = ref(0)
   const correctCount = ref(0)
   const score = ref(0)
@@ -71,35 +75,66 @@ export const usePracticeStore = defineStore('practice', () => {
     }
   }
 
-  /** 加载下一道题 */
-  async function loadNext(mode = 'cloze') {
+  function applyCurrentItem() {
+    const item = sessionItems.value[currentItemIndex.value]
+    if (!item) {
+      state.value = 'idle'
+      currentWord.value = null
+      sentence.value = null
+      return false
+    }
+
+    currentWord.value = item.word
+    sentence.value = item.sentence
+
+    const words = item.sentence?.parts?.filter(p => p.type === 'word') || []
+    wordInputs.value = words.map(() => '')
+    activeWordIndex.value = 0
+
+    isWrong.value = false
+    showAnswer.value = false
+    isCorrect.value = false
+    state.value = 'playing'
+    currentCount.value = currentItemIndex.value + 1
+    startTimer()
+
+    return true
+  }
+
+  /** 开始一轮练习 */
+  async function loadNext(mode = 'cloze', options = {}) {
+    if (isLoadingNext.value) return false
+    isLoadingNext.value = true
     try {
-      const { data } = await getNextPractice(mode)
-      if (!data.word) {
+      const { data } = await getPracticeSession(mode, options)
+      sessionItems.value = data.items || []
+      totalCount.value = sessionItems.value.length
+      currentItemIndex.value = 0
+
+      if (sessionItems.value.length === 0) {
         state.value = 'idle'
         return false
       }
 
-      currentWord.value = data.word
-      sentence.value = data.sentence
-
-      // 初始化每个单词的输入为空字符串
-      const words = data.sentence?.parts?.filter(p => p.type === 'word') || []
-      wordInputs.value = words.map(() => '')
-      activeWordIndex.value = 0
-
-      isWrong.value = false
-      showAnswer.value = false
-      isCorrect.value = false
-      state.value = 'playing'
-      totalCount.value++
-      startTimer()
-
-      return true
+      return applyCurrentItem()
     } catch (err) {
       console.error('加载题目失败:', err)
       return false
+    } finally {
+      isLoadingNext.value = false
     }
+  }
+
+  function moveToNextItem() {
+    stopTimer()
+    if (currentItemIndex.value >= sessionItems.value.length - 1) {
+      state.value = 'idle'
+      currentWord.value = null
+      sentence.value = null
+      return false
+    }
+    currentItemIndex.value++
+    return applyCurrentItem()
   }
 
   /**
@@ -197,15 +232,17 @@ export const usePracticeStore = defineStore('practice', () => {
   }
 
   /** 跳过当前题 */
-  async function skip(mode = 'cloze') {
-    stopTimer()
-    await loadNext(mode)
+  async function skip() {
+    moveToNextItem()
   }
 
   /** 重置练习会话 */
   function reset() {
     stopTimer()
     state.value = 'idle'
+    isLoadingNext.value = false
+    sessionItems.value = []
+    currentItemIndex.value = -1
     currentWord.value = null
     sentence.value = null
     wordInputs.value = []
@@ -213,6 +250,7 @@ export const usePracticeStore = defineStore('practice', () => {
     isWrong.value = false
     showAnswer.value = false
     isCorrect.value = false
+    currentCount.value = 0
     totalCount.value = 0
     correctCount.value = 0
     score.value = 0
@@ -220,13 +258,13 @@ export const usePracticeStore = defineStore('practice', () => {
   }
 
   return {
-    state, currentWord, sentence,
+    state, sessionItems, currentItemIndex, currentWord, sentence,
     wordInputs, activeWordIndex,
-    isWrong, showAnswer, isCorrect,
-    totalCount, correctCount, score,
+    isWrong, showAnswer, isCorrect, isLoadingNext,
+    currentCount, totalCount, correctCount, score,
     startTime, elapsedSeconds,
     isPlaying, isCorrectState, wordParts,
-    loadNext, submit, revealAnswer, skip, reset,
+    loadNext, moveToNextItem, submit, revealAnswer, skip, reset,
     typeLetter, backspace, nextWord, getUserSentence,
     startTimer, stopTimer
   }
