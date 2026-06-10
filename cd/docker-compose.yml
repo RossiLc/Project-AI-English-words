@@ -1,0 +1,14 @@
+name: english-words
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: cd/backend.Dockerfile
+    container_name: english-words
+    ports:
+      - "20004:20004"
+    volumes:
+      - ../server/data:/app/data
+    environment:
+      NODE_ENV: production
+    restart: unless-stopped
